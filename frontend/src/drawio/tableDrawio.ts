@@ -1,6 +1,6 @@
 import { newId } from '../diagram/ids.ts'
 import { LINK_KEY } from '../diagram/links.ts'
-import type { StyleValue } from '../diagram/model.ts'
+import { ELEMENT_KEY, type StyleValue } from '../diagram/model.ts'
 import {
   findShape,
   markedStyle,
@@ -92,7 +92,10 @@ function hasMarkers(rows: Row[]): boolean {
   return known
 }
 
-/** The tables of draw.io among `cells`, each with its rows of cells, when it has nothing else. */
+/** A field replaces the row and its cells, so keep the original table if any of them has its own metadata. */
+const hasMetadata = (cell: DrawioCell) => cell.attrs || cell.style[LINK_KEY] || cell.style[ELEMENT_KEY]
+
+/** The tables of draw.io among `cells` whose rows can be reduced to fields. */
 function drawioTables(cells: DrawioCell[]): Table[] {
   const children = new Map<string, DrawioCell[]>()
   for (const cell of cells) if (cell.parent !== null) children.set(cell.parent, [...(children.get(cell.parent) ?? []), cell])
@@ -103,7 +106,10 @@ function drawioTables(cells: DrawioCell[]): Table[] {
     const rows = children.get(cell.id) ?? []
     if (rows.length === 0 || !rows.every((row) => isVertex(row) && row.style.shape === 'tableRow')) continue
     const read = rows.map((row) => ({ cell: row, parts: [...(children.get(row.id) ?? [])].sort(left) }))
-    const plain = read.every(({ parts }) => parts.every((part) => isVertex(part) && !children.has(part.id)))
+    const plain = read.every(({ cell: row, parts }) =>
+      !text(row) && !hasMetadata(row) && parts.length > 0 &&
+      parts.every((part) => isVertex(part) && !children.has(part.id) && !hasMetadata(part)),
+    )
     if (plain) tables.push({ cell, rows: read })
   }
   return tables

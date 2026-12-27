@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import * as Y from 'yjs'
+import { initializeDocument } from '../diagram/model.ts'
 import { isTableIndexStyle, isTableStyle, TABLE_FIELD_HEIGHT, TABLE_HEADER_HEIGHT } from '../diagram/shapes.ts'
 import { tableCommentOf } from '../diagram/tableComments.ts'
 import { splitField } from '../sql/tableField.ts'
+import { importPages } from './importPages.ts'
 import { parseDrawio, type DrawioCell } from './parse.ts'
+import { exportDrawio } from './serialize.ts'
 
 const ROW = 'shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=#FFFFFF;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=1;'
 const PART = 'shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;overflow=hidden;whiteSpace=wrap;html=1;fontFamily=Arial;'
@@ -129,6 +133,33 @@ describe('tables of draw.io', () => {
   it('reads a field of a table without keys from its name and type, and a name like a marker as a name', async () => {
     const [page] = await parseDrawio(file(table('t', 'plain', 0, row('t', 'a', 68, '', 'id', 'uuid') + row('t', 'b', 98, 'ID', 'code', 'text'))))
     expect(childrenOf(page!.cells, 't').map((cell) => cell.value)).toEqual(['id uuid', "ID code COMMENT 'text'"])
+  })
+
+  it.each([
+    ['link="https://example.com/field"', { style: { link: 'https://example.com/field' } }],
+    ['data-owner="Platform"', { attrs: { 'data-owner': 'Platform' } }],
+  ] as const)('keeps a cell with %s and its edge through import and export', async (attributes, expected) => {
+    const linkedRow =
+      `<mxCell id="b" vertex="1" parent="t" style="${ROW}"><mxGeometry y="98" width="620" height="30" as="geometry"/></mxCell>` +
+      `<UserObject id="field" label="owner_id uuid" ${attributes}><mxCell vertex="1" parent="b" style="${PART}">` +
+      '<mxGeometry width="620" height="30" as="geometry"/></mxCell></UserObject>'
+    const input = table('t', 'accounts', 0, row('t', 'a', 68, 'PK', 'id', 'uuid') + linkedRow) + edge('e', 'field', 'a_1')
+    const doc = new Y.Doc()
+    initializeDocument(doc)
+    importPages(doc, await parseDrawio(file(input)))
+    const [page] = await parseDrawio(exportDrawio(doc))
+    const cells = byId(page!.cells)
+    expect(cells.get('field')).toMatchObject({ parent: 'b', value: 'owner_id uuid', ...expected })
+    expect(cells.get('e')).toMatchObject({ source: 'field', target: 'a_1' })
+    expect(cells.get('e')!.geometry!.points).toEqual([{ x: 710, y: 283 }])
+  })
+
+  it('keeps a label on the row itself without disabling conversion of other tables', async () => {
+    const direct = `<mxCell id="r" value="owner_id uuid" vertex="1" parent="t" style="${ROW}"/>`
+    const [page] = await parseDrawio(file(table('t', 'accounts', 0, direct) + table('u', 'users', 800, row('u', 'a', 68, 'PK', 'id', 'uuid'))))
+    const cells = byId(page!.cells)
+    expect(cells.get('r')).toMatchObject({ value: 'owner_id uuid', style: { shape: 'tableRow' } })
+    expect(cells.get('a')!.value).toBe('id uuid PK')
   })
 
   it('leaves a table that holds more than rows of cells as draw.io drew it', async () => {
