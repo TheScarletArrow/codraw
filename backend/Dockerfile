@@ -10,6 +10,10 @@ RUN ./gradlew --no-daemon --quiet bootJar \
     && java -Djarmode=tools -jar build/libs/codraw-backend.jar extract --layers --launcher --destination extracted
 
 FROM eclipse-temurin:25-jre-noble
+ARG CODRAW_UPGRADE_DAY
+RUN apt-get update -o APT::Update::Error-Mode=any \
+    && apt-get install -y --no-install-recommends --only-upgrade login passwd \
+    && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system codraw && useradd --system --gid codraw --no-create-home codraw
 WORKDIR /app
 # From the least to the most often changed layer.
