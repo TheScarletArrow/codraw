@@ -89,7 +89,7 @@ for (const [name, device] of [
   test(`on a ${name} the boards, a board with its comments and the public view fit the screen`, async ({ browser }) => {
     const page = await touchPage(browser, device, 'Алиса')
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Доски' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Доски', exact: true })).toBeVisible()
     expect(await overflow(page)).toBe(0)
 
     const url = await createBoard(page)
