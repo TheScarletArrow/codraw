@@ -129,8 +129,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Name the images
-        # Image names must be lower case; the owner of the repository need not be. The day of the build makes the images
-        # on Alpine upgrade their packages again past the cache of layers once a day (CODRAW_UPGRADE_DAY in Dockerfiles).
+        # Image names must be lower case. The UTC date refreshes cached OS package upgrades once a day.
         run: |
           echo "CODRAW_IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/codraw-" >> "$GITHUB_ENV"
           echo "CODRAW_UPGRADE_DAY=$(date -u +%F)" >> "$GITHUB_ENV"
@@ -141,6 +140,7 @@ jobs:
           context: backend
           load: true
           tags: ${{ env.CODRAW_IMAGE_PREFIX }}backend:${{ env.CODRAW_VERSION }}
+          build-args: CODRAW_UPGRADE_DAY=${{ env.CODRAW_UPGRADE_DAY }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
       - name: Build collab
